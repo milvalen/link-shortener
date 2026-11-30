@@ -10,6 +10,8 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Properties;
 import java.util.UUID;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 
 class Main {
     private static final Duration LIFETIME = Duration.ofDays(1);
@@ -25,7 +27,13 @@ class Main {
                     data.load(input);
                 }
             }
-            run();
+            var cleanup = Executors.newSingleThreadScheduledExecutor();
+            try {
+                cleanup.scheduleWithFixedDelay(Main::cleanExpiredLinks, 1, 1, TimeUnit.SECONDS);
+                run();
+            } finally {
+                cleanup.shutdown();
+            }
         } catch (IOException e) {
             System.err.println("Storage error: %s".formatted(e.getMessage()));
         }
@@ -35,11 +43,7 @@ class Main {
         System.out.println("new <url> <limit> | login <uuid> | list | limit <code> <limit> | delete <code> | open <short-link> | quit");
         try (var reader = new BufferedReader(new InputStreamReader(System.in))) {
             while (true) {
-                expire();
-                if (owner != null && data.containsKey("notice." + owner)) {
-                    System.out.print(data.remove("notice." + owner));
-                    save();
-                }
+                showNotices();
                 System.out.print("> ");
                 var input = reader.readLine();
                 if (input == null) {
@@ -50,7 +54,6 @@ class Main {
                     return;
                 }
                 try {
-                    expire();
                     execute(line);
                 } catch (IllegalArgumentException | IllegalStateException e) {
                     System.out.println(e.getMessage());
@@ -59,7 +62,24 @@ class Main {
         }
     }
 
-    private static void execute(String line) throws IOException {
+    private static synchronized void showNotices() throws IOException {
+        expire();
+        if (owner != null && data.containsKey("notice." + owner)) {
+            System.out.print(data.remove("notice." + owner));
+            save();
+        }
+    }
+
+    private static synchronized void cleanExpiredLinks() {
+        try {
+            expire();
+        } catch (IOException e) {
+            System.err.println("Storage error: %s".formatted(e.getMessage()));
+        }
+    }
+
+    private static synchronized void execute(String line) throws IOException {
+        expire();
         var parts = line.split("\\s+");
         switch (parts[0]) {
             case "new" -> {
