@@ -121,7 +121,8 @@ class Main {
 
     private static void create(String input, int limit) throws IOException {
         var url = URI.create(input);
-        if (url.getHost() == null || !("http".equalsIgnoreCase(url.getScheme()) || "https".equalsIgnoreCase(url.getScheme()))) {
+        var scheme = url.getScheme();
+        if (url.getHost() == null || !("http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme))) {
             throw new IllegalArgumentException("Enter an absolute HTTP or HTTPS URL");
         }
         if (owner == null) {
@@ -136,7 +137,7 @@ class Main {
         putLink(code, new Link(owner, url, Instant.now().plus(LIFETIME), 0, limit));
         save();
 
-        System.out.println(PREFIX + code);
+        System.out.println("%s%s".formatted(PREFIX, code));
     }
 
     private static void open(String code) throws IOException {
@@ -145,10 +146,16 @@ class Main {
             throw new IllegalStateException("Link unavailable: visit limit reached");
         }
         try {
-            if (!Desktop.isDesktopSupported() || !Desktop.getDesktop().isSupported(Desktop.Action.BROWSE)) {
-                throw new IllegalStateException("Browser opening is unavailable on this system");
+            if (!Desktop.isDesktopSupported()) {
+                System.out.println("Browser opening is unavailable on this system");
+                return;
             }
-            Desktop.getDesktop().browse(link.url());
+            var desktop = Desktop.getDesktop();
+            if (!desktop.isSupported(Desktop.Action.BROWSE)) {
+                System.out.println("Browser opening is unavailable on this system");
+                return;
+            }
+            desktop.browse(link.url());
         } catch (IOException e) {
             System.out.println("Could not open browser: %s".formatted(e.getMessage()));
             return;
